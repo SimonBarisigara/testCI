@@ -1,7 +1,7 @@
 from flask import Flask, render_template, request
 from werkzeug.utils import secure_filename
 import os
-import fitz
+import pdfplumber
 from sentence_transformers import SentenceTransformer, util
 from utils import extract_entities
 import re
@@ -12,14 +12,17 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
-def extract_text_pymupdf(pdf_path):
+# Replace PyMuPDF with pdfplumber
+def extract_text_pdfplumber(pdf_path):
     text = ""
-    doc = fitz.open(pdf_path)
-    for page in doc:
-        text += page.get_text()
-    doc.close()
+    with pdfplumber.open(pdf_path) as pdf:
+        for page in pdf.pages:
+            page_text = page.extract_text()
+            if page_text:
+                text += page_text + "\n"
     return text.strip()
 
+# Load the semantic similarity model
 model = SentenceTransformer('stsb-roberta-large')
 
 @app.route('/')
@@ -38,7 +41,8 @@ def analyze():
     save_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
     resume_file.save(save_path)
 
-    resume_text = extract_text_pymupdf(save_path)
+    # Use new extraction function
+    resume_text = extract_text_pdfplumber(save_path)
 
     embeddings = model.encode([resume_text, job_desc], convert_to_tensor=True)
     similarity_score = util.pytorch_cos_sim(embeddings[0], embeddings[1]).item()
